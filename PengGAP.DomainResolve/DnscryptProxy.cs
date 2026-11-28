@@ -123,9 +123,18 @@ namespace PengGAP.DomainResolve
             }
 
             this.LocalEndPoint = localEndPoint;
-            this.process.EnableRaisingEvents = true;
-            this.process.Exited += (s, e) =>
+
+            var startedProcess = this.process;
+            startedProcess.EnableRaisingEvents = true;
+            startedProcess.Exited += (s, e) =>
             {
+                // 只有退出的正是当前在用的进程时才作废端点：
+                // 重启场景下旧进程可能晚于新进程退出，否则会把新进程的端点误清空
+                if (ReferenceEquals(this.process, startedProcess) == false)
+                {
+                    return;
+                }
+
                 this.LocalEndPoint = null;
                 this.logger.LogError($"{this.processName}已退出，纯净DNS不可用，已回退到普通DNS");
             };

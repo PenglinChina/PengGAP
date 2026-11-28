@@ -1,4 +1,4 @@
-﻿using PengGAP.Configuration;
+using PengGAP.Configuration;
 using Microsoft.Extensions.Logging;
 using System;
 using System.Collections.Generic;
@@ -60,9 +60,11 @@ namespace PengGAP.DomainResolve
                 return Array.Empty<DnsEndPoint>();
             }
 
+            var acquired = false;
             try
             {
                 dataLocker.Wait();
+                acquired = true;
 
                 var utf8Json = File.ReadAllBytes(dataFile);
                 var endPointItems = JsonSerializer.Deserialize(utf8Json, EndPointItemsContext.Default.EndPointItemArray);
@@ -88,7 +90,11 @@ namespace PengGAP.DomainResolve
             }
             finally
             {
-                dataLocker.Release();
+                // 只有真正拿到信号量才释放，否则 Wait 抛异常时会把计数多释放一次
+                if (acquired == true)
+                {
+                    dataLocker.Release();
+                }
             }
         }
 
@@ -100,9 +106,11 @@ namespace PengGAP.DomainResolve
         /// <returns></returns>
         public async Task WriteDnsEndPointsAsync(IEnumerable<DnsEndPoint> dnsEndPoints, CancellationToken cancellationToken)
         {
+            var acquired = false;
             try
             {
                 await dataLocker.WaitAsync(CancellationToken.None);
+                acquired = true;
 
                 var endPointItems = dnsEndPoints.Select(item => new EndPointItem(item.Host, item.Port)).ToArray();
                 var utf8Json = JsonSerializer.SerializeToUtf8Bytes(endPointItems, EndPointItemsContext.Default.EndPointItemArray);
@@ -114,7 +122,11 @@ namespace PengGAP.DomainResolve
             }
             finally
             {
-                dataLocker.Release();
+                // 只有真正拿到信号量才释放
+                if (acquired == true)
+                {
+                    dataLocker.Release();
+                }
             }
         }
     }

@@ -289,14 +289,16 @@ namespace PengGAP.Http
         /// </summary>
         /// <param name="cert"></param>
         /// <returns></returns>
-        private static IEnumerable<string> ReadDnsNames(X509Certificate? cert)
+        private static IList<string> ReadDnsNames(X509Certificate? cert)
         {
             if (cert is X509Certificate2 x509)
             {
                 var extension = x509.Extensions.OfType<X509SubjectAlternativeNameExtension>().FirstOrDefault();
                 if (extension != null)
                 {
-                    return extension.EnumerateDnsNames();
+                    // 立即物化：EnumerateDnsNames 是延迟查询，依赖 cert 实例仍然存活，
+                    // 跨作用域复用会被枚举到不同结果
+                    return extension.EnumerateDnsNames().ToList();
                 }
             }
             return Array.Empty<string>();
@@ -310,19 +312,25 @@ namespace PengGAP.Http
         /// <returns></returns>
         private static bool IsMatch(string dnsName, string? domain)
         {
-            if (domain == null)
+            if (string.IsNullOrEmpty(domain) == true || string.IsNullOrEmpty(dnsName) == true)
             {
                 return false;
             }
-            if (dnsName == domain)
+
+            // 主机名大小写不敏感，比较必须显式指定序数规则，避免受当前文化影响
+            if (string.Equals(dnsName, domain, StringComparison.OrdinalIgnoreCase) == true)
             {
                 return true;
             }
-            if (dnsName[0] == '*')
+
+            // 通配符必须形如 "*.example.com"：
+            // 至少 3 个字符、且以 "*." 开头，否则 SAN 写 "*" 会退化成空前缀而匹配任意域名
+            if (dnsName.Length <= 2 || dnsName[0] != '*' || dnsName[1] != '.')
             {
-                return domain.EndsWith(dnsName[1..]);
+                return false;
             }
-            return false;
+
+            return domain.EndsWith(dnsName.Substring(1), StringComparison.OrdinalIgnoreCase);
         }
     }
 }

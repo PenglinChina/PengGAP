@@ -61,7 +61,7 @@ namespace PengGAP.UI
         private static Assembly? OnAssemblyResolve(object sender, ResolveEventArgs args)
         {
             var name = new AssemblyName(args.Name).Name;
-            if (name.EndsWith(".resources"))
+            if (string.IsNullOrEmpty(name) == true || name.EndsWith(".resources", StringComparison.Ordinal) == true)
             {
                 return default;
             }
